@@ -1,4 +1,5 @@
 """Unit tests for the Duux dehumidifier platform."""
+
 from unittest.mock import MagicMock
 
 import pytest

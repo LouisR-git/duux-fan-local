@@ -15,8 +15,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
-from .devices import DEVICE_PROFILES
-from .entity import DuuxEntity
+from .entity import DuuxEntity, get_entity_setup_context
 from .mqtt import DuuxMqttClient
 
 _LOGGER = logging.getLogger(__name__)
@@ -27,21 +26,16 @@ async def async_setup_entry(
     config_entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    client: DuuxMqttClient = hass.data[DOMAIN][config_entry.entry_id]
-    device_id = config_entry.data["device_id"]
-    base_name = config_entry.data["name"]
-    model = config_entry.data.get("model", "whisper_flex_2")
-
-    profile = DEVICE_PROFILES.get(model)
-    if not profile or "binary_sensors" not in profile:
+    """Set up Duux binary sensors from a config entry."""
+    context = get_entity_setup_context(hass, config_entry, "binary_sensors")
+    if context is None:
         return
 
-    binary_sensors = []
-    for bs_id, details in profile["binary_sensors"].items():
-        binary_sensors.append(
-            DuuxBinarySensor(client, device_id, base_name, model, bs_id, details)
-        )
-
+    client, device_id, base_name, model, profile = context
+    binary_sensors = [
+        DuuxBinarySensor(client, device_id, base_name, model, bs_id, details)
+        for bs_id, details in profile["binary_sensors"].items()
+    ]
     async_add_entities(binary_sensors)
 
 
@@ -61,7 +55,6 @@ class DuuxBinarySensor(DuuxEntity, BinarySensorEntity):
 
         self._attr_name = f"{base_name} {details['name']}"
         self._attr_unique_id = f"{DOMAIN}_{device_id}_{bs_id}"
-        self.entity_id = f"binary_sensor.{self._attr_name.lower().replace(' ', '_')}"
         self._attr_is_on = False
 
         dc = details.get("device_class")

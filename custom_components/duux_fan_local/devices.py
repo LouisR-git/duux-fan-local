@@ -509,3 +509,4 @@ for model_key, profile in DEVICE_PROFILES.items():
         DEVICE_PROFILE_SCHEMA(profile)
     except vol.Invalid as e:
         _LOGGER.error("Invalid configuration for Duux profile '%s': %s", model_key, e)
+        raise

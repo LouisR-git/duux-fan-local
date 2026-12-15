@@ -16,8 +16,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
-from .devices import DEVICE_PROFILES
-from .entity import DuuxEntity
+from .entity import DuuxEntity, get_entity_setup_context
 from .mqtt import DuuxMqttClient
 
 _LOGGER = logging.getLogger(__name__)
@@ -29,21 +28,15 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up Duux sensors from a config entry."""
-    client: DuuxMqttClient = hass.data[DOMAIN][config_entry.entry_id]
-    device_id = config_entry.data["device_id"]
-    base_name = config_entry.data["name"]
-    model = config_entry.data.get("model", "whisper_flex_2")
-
-    profile = DEVICE_PROFILES.get(model)
-    if not profile or "sensors" not in profile:
+    context = get_entity_setup_context(hass, config_entry, "sensors")
+    if context is None:
         return
 
-    sensors = []
-    for sensor_id, details in profile["sensors"].items():
-        sensors.append(
-            DuuxSensor(client, device_id, base_name, model, sensor_id, details)
-        )
-
+    client, device_id, base_name, model, profile = context
+    sensors = [
+        DuuxSensor(client, device_id, base_name, model, sensor_id, details)
+        for sensor_id, details in profile["sensors"].items()
+    ]
     async_add_entities(sensors)
 
 
@@ -66,7 +59,6 @@ class DuuxSensor(DuuxEntity, SensorEntity):
 
         self._attr_name = f"{base_name} {details['name']}"
         self._attr_unique_id = f"{DOMAIN}_{device_id}_{sensor_id}"
-        self.entity_id = f"sensor.{self._attr_name.lower().replace(' ', '_')}"
         self._attr_native_value = None
 
         if "device_class" in details and details["device_class"]:
@@ -87,6 +79,9 @@ class DuuxSensor(DuuxEntity, SensorEntity):
         val = device_data.get(state_key)
 
         if val is not None:
-            multiplier = self._details.get("multiplier", 1)
-            self._attr_native_value = val * multiplier
+            if isinstance(val, (int, float)) and not isinstance(val, bool):
+                multiplier = self._details.get("multiplier", 1)
+                self._attr_native_value = val * multiplier
+            else:
+                self._attr_native_value = val
             self.async_write_ha_state()

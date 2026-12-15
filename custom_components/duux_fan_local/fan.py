@@ -16,8 +16,8 @@ from homeassistant.util.percentage import (
 )
 
 from .const import DOMAIN
-from .devices import DEVICE_PROFILES, ATTR_POWER, ATTR_SPEED, ATTR_SWING, ATTR_TILT
-from .entity import DuuxEntity
+from .devices import ATTR_POWER, ATTR_SPEED, ATTR_SWING, ATTR_TILT
+from .entity import DuuxEntity, get_entity_setup_context
 from .mqtt import DuuxMqttClient
 
 _LOGGER = logging.getLogger(__name__)
@@ -29,24 +29,22 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up Duux Fan from a config entry."""
-    client: DuuxMqttClient = hass.data[DOMAIN][config_entry.entry_id]
-    device_id = config_entry.data["device_id"]
-    base_name = config_entry.data["name"]
-    model = config_entry.data.get("model", "whisper_flex_2")
-
-    profile = DEVICE_PROFILES.get(model)
-    if not profile or "fan" not in profile:
-        _LOGGER.debug("Model %s does not support a fan entity.", model)
+    context = get_entity_setup_context(hass, config_entry, "fan")
+    if context is None:
+        _LOGGER.debug(
+            "Model %s does not support a fan entity.",
+            config_entry.data.get("model", "whisper_flex_2"),
+        )
         return
 
-    fan = [
-        DuuxFan(client, device_id, base_name, model, profile),
-    ]
-    async_add_entities(fan)
+    client, device_id, base_name, model, profile = context
+    async_add_entities([DuuxFan(client, device_id, base_name, model, profile)])
 
 
 class DuuxFan(DuuxEntity, FanEntity):
     """Representation of a Duux Fan."""
+
+    _enable_turn_on_off_backwards_compatibility = False
 
     def __init__(
         self,
@@ -63,7 +61,6 @@ class DuuxFan(DuuxEntity, FanEntity):
 
         self._attr_name = base_name
         self._attr_unique_id = f"{DOMAIN}_{device_id}_fan"
-        self.entity_id = f"fan.{base_name.lower().replace(' ', '_')}"
         self._attr_is_on = False
         self._speed = 0
         self._oscillating = False
@@ -74,9 +71,9 @@ class DuuxFan(DuuxEntity, FanEntity):
 
         features = self._fan_profile.get("supported_features", [])
         supported_features = FanEntityFeature(0)
-        if "turn_on" in features:
+        if "turn_on" in features and hasattr(FanEntityFeature, "TURN_ON"):
             supported_features |= FanEntityFeature.TURN_ON
-        if "turn_off" in features:
+        if "turn_off" in features and hasattr(FanEntityFeature, "TURN_OFF"):
             supported_features |= FanEntityFeature.TURN_OFF
         if "set_speed" in features:
             supported_features |= FanEntityFeature.SET_SPEED
@@ -114,8 +111,16 @@ class DuuxFan(DuuxEntity, FanEntity):
         """Return the current direction of the fan."""
         return self._direction
 
-    async def async_turn_on(self, *args, **kwargs) -> None:
-        """Turn the fan on."""
+    async def async_turn_on(
+        self,
+        percentage: int | None = None,
+        preset_mode: str | None = None,
+        **kwargs: Any,
+    ) -> None:
+        """Turn the fan on, optionally setting speed percentage."""
+        if percentage is not None:
+            await self.async_set_percentage(percentage)
+            return
         await self._async_publish("tune set power 1")
 
     async def async_turn_off(self, **kwargs: Any) -> None:
@@ -146,15 +151,23 @@ class DuuxFan(DuuxEntity, FanEntity):
     @callback
     def _update_state(self, device_data: dict[str, Any]) -> None:
         """Update the entity's state from parsed MQTT data."""
-        self._attr_is_on = device_data.get(self._power_key) == 1
-        self._speed = device_data.get(self._speed_key, 0)
+        power = device_data.get(self._power_key)
+        if power is not None:
+            self._attr_is_on = power == 1
 
-        if "oscillate" in self._fan_profile.get("supported_features", []):
-            self._oscillating = device_data.get(ATTR_SWING, 0) == 1
+        speed = device_data.get(self._speed_key)
+        if speed is not None:
+            self._speed = speed
 
-        if "direction" in self._fan_profile.get("supported_features", []):
-            self._direction = (
-                "reverse" if device_data.get(ATTR_TILT, 0) == 1 else "forward"
-            )
+        features = self._fan_profile.get("supported_features", [])
+        if "oscillate" in features and ATTR_SWING in device_data:
+            swing = device_data.get(ATTR_SWING)
+            if swing is not None:
+                self._oscillating = swing == 1
+
+        if "direction" in features and ATTR_TILT in device_data:
+            tilt = device_data.get(ATTR_TILT)
+            if tilt is not None:
+                self._direction = "reverse" if tilt == 1 else "forward"
 
         self.async_write_ha_state()

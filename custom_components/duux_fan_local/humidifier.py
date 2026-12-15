@@ -2,6 +2,7 @@
 Humidifier platform for the Duux Fan Local integration.
 Provides local control of Duux dehumidifiers over MQTT.
 """
+
 from __future__ import annotations
 
 import logging
@@ -16,8 +17,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
-from .devices import DEVICE_PROFILES
-from .entity import DuuxEntity
+from .entity import DuuxEntity, get_entity_setup_context
 from .mqtt import DuuxMqttClient
 
 _LOGGER = logging.getLogger(__name__)
@@ -29,15 +29,11 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up Duux dehumidifier entities from a config entry."""
-    client: DuuxMqttClient = hass.data[DOMAIN][config_entry.entry_id]
-    device_id = config_entry.data["device_id"]
-    base_name = config_entry.data["name"]
-    model = config_entry.data.get("model", "whisper_flex_2")
-
-    profile = DEVICE_PROFILES.get(model)
-    if not profile or "humidifier" not in profile:
+    context = get_entity_setup_context(hass, config_entry, "humidifier")
+    if context is None:
         return
 
+    client, device_id, base_name, model, profile = context
     async_add_entities(
         [
             DuuxDehumidifier(

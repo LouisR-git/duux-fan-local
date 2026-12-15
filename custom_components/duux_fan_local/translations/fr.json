@@ -9,14 +9,16 @@
                     "password": "Mot de passe MQTT",
                     "mqtt_host": "Hôte MQTT",
                     "mqtt_port": "Port MQTT",
-                    "use_tls": "Utiliser TLS"
+                    "use_tls": "Utiliser TLS",
+                    "verify_ssl": "Vérifier le certificat SSL"
                 },
                 "data_description": {
                     "username": "Laissez vide pour vous connecter anonymement.",
                     "password": "Laissez vide pour vous connecter anonymement.",
                     "mqtt_host": "Laissez par défaut sauf si vous devez le modifier.",
                     "mqtt_port": "Laissez par défaut sauf si vous devez le modifier.",
-                    "use_tls": "Désactivez pour un courtier local sans TLS."
+                    "use_tls": "Désactivez pour un courtier local sans TLS.",
+                    "verify_ssl": "Désactivez uniquement si votre courtier MQTT local utilise un certificat auto-signé."
                 }
             },
             "device": {
@@ -38,6 +40,33 @@
         },
         "abort": {
             "already_configured": "Cet appareil Duux est déjà configuré."
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "title": "Paramètres de connexion MQTT",
+                "description": "Mettez à jour les informations de connexion à votre courtier MQTT. Laissez le nom d'utilisateur et le mot de passe vides pour vous connecter anonymement.",
+                "data": {
+                    "username": "Nom d'utilisateur MQTT",
+                    "password": "Mot de passe MQTT",
+                    "mqtt_host": "Hôte MQTT",
+                    "mqtt_port": "Port MQTT",
+                    "use_tls": "Utiliser TLS",
+                    "verify_ssl": "Vérifier le certificat SSL"
+                },
+                "data_description": {
+                    "username": "Laissez vide pour vous connecter anonymement.",
+                    "password": "Laissez vide pour vous connecter anonymement.",
+                    "mqtt_host": "Laissez par défaut sauf si vous devez le modifier.",
+                    "mqtt_port": "Laissez par défaut sauf si vous devez le modifier.",
+                    "use_tls": "Désactivez pour un courtier local sans TLS.",
+                    "verify_ssl": "Désactivez uniquement si votre courtier MQTT local utilise un certificat auto-signé."
+                }
+            }
+        },
+        "error": {
+            "cannot_connect": "Échec de connexion au courtier MQTT avec ces paramètres."
         }
     }
 }

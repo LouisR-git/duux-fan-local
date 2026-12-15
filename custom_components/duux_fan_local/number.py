@@ -10,8 +10,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.const import UnitOfTime
 
 from .const import DOMAIN
-from .devices import DEVICE_PROFILES
-from .entity import DuuxEntity
+from .entity import DuuxEntity, get_entity_setup_context
 from .mqtt import DuuxMqttClient
 
 
@@ -20,21 +19,16 @@ async def async_setup_entry(
     config_entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    client: DuuxMqttClient = hass.data[DOMAIN][config_entry.entry_id]
-    device_id = config_entry.data["device_id"]
-    base_name = config_entry.data["name"]
-    model = config_entry.data.get("model", "whisper_flex_2")
-
-    profile = DEVICE_PROFILES.get(model)
-    if not profile or "numbers" not in profile:
+    """Set up Duux number entities from a config entry."""
+    context = get_entity_setup_context(hass, config_entry, "numbers")
+    if context is None:
         return
 
-    entities = []
-    for number_id, details in profile["numbers"].items():
-        entities.append(
-            DuuxNumber(client, device_id, base_name, model, number_id, details)
-        )
-
+    client, device_id, base_name, model, profile = context
+    entities = [
+        DuuxNumber(client, device_id, base_name, model, number_id, details)
+        for number_id, details in profile["numbers"].items()
+    ]
     async_add_entities(entities)
 
 
@@ -56,7 +50,6 @@ class DuuxNumber(DuuxEntity, NumberEntity):
 
         self._attr_name = f"{base_name} {details['name']}"
         self._attr_unique_id = f"{DOMAIN}_{device_id}_{number_id}"
-        self.entity_id = f"number.{self._attr_name.lower().replace(' ', '_')}"
 
         self._attr_native_min_value = float(details.get("min", 1.0))
         self._attr_native_max_value = float(details.get("max", 100.0))

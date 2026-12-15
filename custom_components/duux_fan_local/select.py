@@ -11,8 +11,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
-from .devices import DEVICE_PROFILES
-from .entity import DuuxEntity
+from .entity import DuuxEntity, get_entity_setup_context
 from .mqtt import DuuxMqttClient
 
 
@@ -21,21 +20,16 @@ async def async_setup_entry(
     config_entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    client: DuuxMqttClient = hass.data[DOMAIN][config_entry.entry_id]
-    device_id = config_entry.data["device_id"]
-    base_name = config_entry.data["name"]
-    model = config_entry.data.get("model", "whisper_flex_2")
-
-    profile = DEVICE_PROFILES.get(model)
-    if not profile or "select" not in profile:
+    """Set up Duux select entities from a config entry."""
+    context = get_entity_setup_context(hass, config_entry, "select")
+    if context is None:
         return
 
-    entities = []
-    for select_id, details in profile["select"].items():
-        entities.append(
-            DuuxSelect(client, device_id, base_name, model, select_id, details)
-        )
-
+    client, device_id, base_name, model, profile = context
+    entities = [
+        DuuxSelect(client, device_id, base_name, model, select_id, details)
+        for select_id, details in profile["select"].items()
+    ]
     async_add_entities(entities)
 
 
@@ -55,7 +49,6 @@ class DuuxSelect(DuuxEntity, SelectEntity):
 
         self._attr_name = f"{base_name} {details['name']}"
         self._attr_unique_id = f"{DOMAIN}_{device_id}_{select_id}"
-        self.entity_id = f"select.{self._attr_name.lower().replace(' ', '_')}"
 
         self._attr_icon = details.get("icon")
         self._options_map = details.get("options", {})

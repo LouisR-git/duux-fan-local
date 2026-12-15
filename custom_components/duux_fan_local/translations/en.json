@@ -9,14 +9,16 @@
                     "password": "MQTT Password",
                     "mqtt_host": "MQTT Host",
                     "mqtt_port": "MQTT Port",
-                    "use_tls": "Use TLS"
+                    "use_tls": "Use TLS",
+                    "verify_ssl": "Verify SSL certificate"
                 },
                 "data_description": {
                     "username": "Leave empty to connect anonymously.",
                     "password": "Leave empty to connect anonymously.",
                     "mqtt_host": "Leave as default unless you need to modify it.",
                     "mqtt_port": "Leave as default unless you need to modify it.",
-                    "use_tls": "Disable for a local broker without TLS."
+                    "use_tls": "Disable for a local broker without TLS.",
+                    "verify_ssl": "Disable only if your local MQTT broker uses a self-signed certificate."
                 }
             },
             "device": {
@@ -38,6 +40,33 @@
         },
         "abort": {
             "already_configured": "This Duux device is already configured."
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "title": "MQTT connection settings",
+                "description": "Update your MQTT broker connection details. Leave username and password empty to connect anonymously.",
+                "data": {
+                    "username": "MQTT Username",
+                    "password": "MQTT Password",
+                    "mqtt_host": "MQTT Host",
+                    "mqtt_port": "MQTT Port",
+                    "use_tls": "Use TLS",
+                    "verify_ssl": "Verify SSL certificate"
+                },
+                "data_description": {
+                    "username": "Leave empty to connect anonymously.",
+                    "password": "Leave empty to connect anonymously.",
+                    "mqtt_host": "Leave as default unless you need to modify it.",
+                    "mqtt_port": "Leave as default unless you need to modify it.",
+                    "use_tls": "Disable for a local broker without TLS.",
+                    "verify_ssl": "Disable only if your local MQTT broker uses a self-signed certificate."
+                }
+            }
+        },
+        "error": {
+            "cannot_connect": "Failed to connect to the MQTT broker with these settings."
         }
     }
 }

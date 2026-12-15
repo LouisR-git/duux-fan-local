@@ -8,13 +8,17 @@
                     "username": "Usuario MQTT",
                     "password": "Contraseña MQTT",
                     "mqtt_host": "Host MQTT",
-                    "mqtt_port": "Puerto MQTT"
+                    "mqtt_port": "Puerto MQTT",
+                    "use_tls": "Usar TLS",
+                    "verify_ssl": "Verificar certificado SSL"
                 },
                 "data_description": {
                     "username": "Deje vacío para conectarse de forma anónima.",
                     "password": "Deje vacío para conectarse de forma anónima.",
                     "mqtt_host": "Deje por defecto a menos que necesite modificarlo.",
-                    "mqtt_port": "Deje por defecto a menos que necesite modificarlo."
+                    "mqtt_port": "Deje por defecto a menos que necesite modificarlo.",
+                    "use_tls": "Desactive para un broker local sin TLS.",
+                    "verify_ssl": "Desactive solo si su broker MQTT local utiliza un certificado autofirmado."
                 }
             },
             "device": {
@@ -36,6 +40,33 @@
         },
         "abort": {
             "already_configured": "Este ventilador Duux ya está configurado."
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "title": "Configuración de conexión MQTT",
+                "description": "Actualice los detalles de conexión a su broker MQTT. Deje el usuario y la contraseña vacíos para conectarse de forma anónima.",
+                "data": {
+                    "username": "Usuario MQTT",
+                    "password": "Contraseña MQTT",
+                    "mqtt_host": "Host MQTT",
+                    "mqtt_port": "Puerto MQTT",
+                    "use_tls": "Usar TLS",
+                    "verify_ssl": "Verificar certificado SSL"
+                },
+                "data_description": {
+                    "username": "Deje vacío para conectarse de forma anónima.",
+                    "password": "Deje vacío para conectarse de forma anónima.",
+                    "mqtt_host": "Deje por defecto a menos que necesite modificarlo.",
+                    "mqtt_port": "Deje por defecto a menos que necesite modificarlo.",
+                    "use_tls": "Desactive para un broker local sin TLS.",
+                    "verify_ssl": "Desactive solo si su broker MQTT local utiliza un certificado autofirmado."
+                }
+            }
+        },
+        "error": {
+            "cannot_connect": "No se pudo conectar al broker MQTT con esta configuración."
         }
     }
 }
