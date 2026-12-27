@@ -21,3 +21,8 @@ MQTT_TIMEOUT = 10
 # Topics
 TOPIC_COMMAND = "sensor/{device_id}/command"
 TOPIC_STATE = "sensor/{device_id}/in"
+TOPIC_ONLINE = "sensor/{device_id}/online"
+
+# Devices report their state at least every 30 seconds. Allow a few missed
+# reports before treating the device as offline.
+DEVICE_TIMEOUT = 100

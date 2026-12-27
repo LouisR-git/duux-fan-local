@@ -63,7 +63,7 @@ class DuuxEntity(Entity):
 
     @property
     def available(self) -> bool:
-        """Return True if the MQTT client is connected."""
+        """Return True if the broker is connected and the device is reporting."""
         return bool(getattr(self._client, "available", True))
 
     async def _async_publish(self, payload: str) -> None:
@@ -77,7 +77,7 @@ class DuuxEntity(Entity):
 
     @callback
     def _handle_availability_change(self, _is_available: bool) -> None:
-        """Handle MQTT broker connection state changes."""
+        """Handle broker connection and device availability changes."""
         self.async_write_ha_state()
 
     async def async_added_to_hass(self) -> None:

@@ -1,12 +1,17 @@
+from datetime import timedelta
 import json
 import logging
 import ssl
 from unittest.mock import Mock, patch
+
+import pytest
 from homeassistant.const import CONF_VERIFY_SSL
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.duux_fan_local.mqtt import DuuxMqttClient
-from custom_components.duux_fan_local.const import CONF_DEVICE_ID
+from custom_components.duux_fan_local.const import CONF_DEVICE_ID, DEVICE_TIMEOUT
 
 
 def test_mqtt_client_initialization(hass: HomeAssistant):
@@ -145,31 +150,160 @@ def test_on_message_unexpected_structures(hass: HomeAssistant):
     assert mock_callback.call_count == 0
 
 
-def test_availability_transitions(hass: HomeAssistant):
-    """Test broker connection and disconnection update availability."""
-    client = DuuxMqttClient(hass, {CONF_DEVICE_ID: "test_mac"})
-    mock_avail_cb = Mock()
-    client.register_availability_callback(mock_avail_cb)
+def _message(topic: str, payload, retain: bool = False) -> Mock:
+    """Return an MQTT message as paho-mqtt delivers it."""
+    return Mock(topic=topic, payload=json.dumps(payload), retain=retain)
 
+
+STATE_PAYLOAD = {"sub": {"Tune": [{"power": 1, "speed": 10}]}}
+
+
+@pytest.fixture
+async def connected_client(hass: HomeAssistant):
+    """Return a client that is connected to the broker."""
+    client = DuuxMqttClient(hass, {CONF_DEVICE_ID: "test_mac"})
     with (
         patch.object(client._client, "subscribe") as mock_subscribe,
-        patch.object(hass, "add_job") as mock_add_job,
+        patch.object(client._client, "disconnect"),
     ):
         client.on_connect(None, None, None, 0)
+        mock_subscribe.assert_called_once_with(
+            [(client.state_topic, 1), (client.online_topic, 1)]
+        )
+        yield client
+        client.disconnect()
+        await hass.async_block_till_done()
+
+
+async def test_device_available_after_first_state(hass, connected_client):
+    """Test the device is only available once it has reported its state."""
+    client = connected_client
+    events = []
+    client.register_callback(callback(lambda data: events.append(data["speed"])))
+    client.register_availability_callback(events.append)
+    await hass.async_block_till_done()
+    assert client.available is False
+
+    client.on_message(None, None, _message(client.state_topic, STATE_PAYLOAD))
+    client.on_message(None, None, _message(client.state_topic, STATE_PAYLOAD))
+    await hass.async_block_till_done()
+
+    assert client.available is True
+    # State first, and availability is only reported when it changes
+    assert events == [10, True, 10]
+
+
+async def test_device_times_out(hass, connected_client):
+    """Test the device goes offline when it stops reporting, and recovers."""
+    client = connected_client
+    availability = Mock()
+    client.register_availability_callback(availability)
+    start = dt_util.utcnow()
+
+    client.on_message(None, None, _message(client.state_topic, STATE_PAYLOAD))
+    await hass.async_block_till_done()
+    assert client.available is True
+
+    async_fire_time_changed(hass, start + timedelta(seconds=DEVICE_TIMEOUT - 10))
+    await hass.async_block_till_done()
+    assert client.available is True
+
+    async_fire_time_changed(hass, start + timedelta(seconds=DEVICE_TIMEOUT + 10))
+    await hass.async_block_till_done()
+    assert client.available is False
+
+    client.on_message(None, None, _message(client.state_topic, STATE_PAYLOAD))
+    await hass.async_block_till_done()
+    assert client.available is True
+    assert [call.args[0] for call in availability.call_args_list] == [
+        True,
+        False,
+        True,
+    ]
+
+
+async def test_messages_postpone_timeout(hass, connected_client, freezer):
+    """Test every message restarts the timeout, also one without a state."""
+    client = connected_client
+    client.on_message(None, None, _message(client.state_topic, STATE_PAYLOAD))
+    await hass.async_block_till_done()
+
+    for payload in (STATE_PAYLOAD, {"id": "AA:BB", "rssi": -50}):
+        freezer.tick(DEVICE_TIMEOUT - 10)
+        async_fire_time_changed(hass)
+        client.on_message(None, None, _message(client.state_topic, payload))
+        await hass.async_block_till_done()
         assert client.available is True
-        mock_subscribe.assert_called_once_with(client.state_topic, qos=1)
-        mock_add_job.assert_called_with(mock_avail_cb, True)
 
-        client.on_disconnect(None, None, 1)
-        assert client.available is False
-        mock_add_job.assert_called_with(mock_avail_cb, False)
+    freezer.tick(DEVICE_TIMEOUT + 10)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert client.available is False
 
-        client.on_connect(None, None, None, 5)
-        assert client.available is False
-        mock_add_job.assert_called_with(mock_avail_cb, False)
 
-    client.unregister_availability_callback(mock_avail_cb)
-    assert mock_avail_cb not in client._availability_callbacks
+async def test_last_will_marks_device_offline(hass, connected_client):
+    """Test the last will on the online topic marks the device offline."""
+    client = connected_client
+    client.on_message(None, None, _message(client.state_topic, STATE_PAYLOAD))
+    await hass.async_block_till_done()
+    assert client.available is True
+
+    client.on_message(None, None, _message(client.online_topic, {"online": True}))
+    await hass.async_block_till_done()
+    assert client.available is True
+
+    client.on_message(None, None, _message(client.online_topic, {"online": False}))
+    await hass.async_block_till_done()
+    assert client.available is False
+
+
+@pytest.mark.parametrize(
+    ("topic", "payload", "retain"),
+    [
+        ("state_topic", STATE_PAYLOAD, True),
+        ("state_topic", {"id": "AA:BB", "rssi": -50}, False),
+        ("online_topic", {"online": True}, False),
+        ("online_topic", ["unexpected"], False),
+    ],
+)
+async def test_messages_that_do_not_bring_device_online(
+    hass, connected_client, topic, payload, retain
+):
+    """Test only a live message with a state brings the device online."""
+    client = connected_client
+    message = _message(getattr(client, topic), payload, retain)
+    client.on_message(None, None, message)
+    await hass.async_block_till_done()
+    assert client.available is False
+
+
+async def test_broker_disconnect_marks_device_offline(hass, connected_client):
+    """Test a reconnected broker needs a new state before being available."""
+    client = connected_client
+    availability = Mock()
+    client.register_availability_callback(availability)
+    client.on_message(None, None, _message(client.state_topic, STATE_PAYLOAD))
+    await hass.async_block_till_done()
+    assert client.available is True
+
+    client.on_disconnect(None, None, 1)
+    await hass.async_block_till_done()
+    assert client.available is False
+    availability.assert_called_with(False)
+
+    client.on_connect(None, None, None, 0)
+    await hass.async_block_till_done()
+    assert client.available is False
+
+    client.unregister_availability_callback(availability)
+    assert availability not in client._availability_callbacks
+
+
+async def test_refused_connection_is_unavailable(hass: HomeAssistant):
+    """Test a refused connection does not make the device available."""
+    client = DuuxMqttClient(hass, {CONF_DEVICE_ID: "test_mac"})
+    client.on_connect(None, None, None, 5)
+    assert client.available is False
 
 
 async def test_async_connect_with_tls(hass: HomeAssistant):
@@ -241,8 +375,6 @@ async def test_async_connect_without_tls(hass: HomeAssistant):
 
 async def test_async_connect_raises_oserror(hass: HomeAssistant):
     """Test async_connect propagates OSError and does not start loop on failure."""
-    import pytest
-
     config = {
         CONF_DEVICE_ID: "aa:bb:cc:dd:ee:ff",
         "use_tls": False,
