@@ -140,6 +140,8 @@ mqtts://collector3.cloudgarden.nl:443
 | `sensor/{device_id}/update`   | `{"pid":"xyz","tune":"DUUX Whisper Flex 2"}`                                    |
 
 > The device publishes data immediately when a change occurs, and otherwise every 30 seconds to keep the online status active.
+>
+> Entities become unavailable when the broker reports `{"online":false}`, or when the device has not reported for 100 seconds. They become available again with the next state report.
 
 
 ### Device subscribes to:
